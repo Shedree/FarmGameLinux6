@@ -6,6 +6,6 @@
 
 int  calcDamage(int attack, int defense);
 
-// true — герой пал (обморок). false — победа или бегство.
+// true — герой упал и пал (обморок). false — победа или бегство.
 bool battleLoop(Player* player, Map* map, Entity* e, int floor_depth,
                 int& monsters_killed, std::string& event);

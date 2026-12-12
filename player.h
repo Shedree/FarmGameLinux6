@@ -17,6 +17,9 @@ struct Relic {
 
 struct Player {
     char  name[FARMER_NAME_LEN + 1];
+    int   level;
+    int   exp;
+    int   exp_to_next;
     int   hp;
     int   max_hp;
     int   stamina;
@@ -34,6 +37,8 @@ struct Player {
 Player*     createPlayer();
 void        destroyPlayer(Player* p);
 void        printPlayerCard(const Player* p, int day, int hour);
+
+bool        gainExp(Player* p, int amount);   // true, если повысился уровень
 
 Relic       makeRandomRelic();
 const char* getRelicName(int effect);

@@ -85,3 +85,11 @@ constexpr int HEAL_HP_AMOUNT      = 20;
 constexpr int HEAL_STAMINA_AMOUNT = 10;
 
 constexpr int SHIELD_HP_THRESHOLD_PERCENT = 50;
+
+// ---- Уровни и опыт ----
+constexpr int LEVEL_EXP_BASE         = 20;   // level * 20 — нужно на следующий
+constexpr int LEVEL_ATTACK_BONUS     = 1;
+constexpr int LEVEL_HP_BONUS         = 5;
+constexpr int LEVEL_STAMINA_BONUS    = 10;
+constexpr int EXP_PER_RESOURCE       = 5;
+constexpr int EXP_PER_MONSTER        = 15;

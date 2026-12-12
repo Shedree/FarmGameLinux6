@@ -1,10 +1,11 @@
-#pragma once
-#include "player.h"
+#pragma once                    // защита от двойного включения заголовка, не надоело?
 
-void initInventory(Player* p);
-void showInventory(const Player* p);
-void placeItem(Player* p);
-void dropItem(Player* p);
-void auditResources(const Player* p);
-void searchItemByName(const Player* p);
-int  emptySlot(const Player* p);
+#include "player.h"             // структура Player (нужна для Player* в объявлениях)
+
+void initInventory(Player* p);              // заполнить инвентарь стартовым набором
+void showInventory(const Player* p);        // напечатать содержимое инвентаря
+void placeItem(Player* p);                  // положить предмет в слот (спрашивает слот и ID)
+void dropItem(Player* p);                   // очистить слот (спрашивает номер)
+void auditResources(const Player* p);       // ревизия: сколько предметов с заданным ID
+void searchItemByName(const Player* p);     // поиск предмета по названию
+int  emptySlot(const Player* p);            // первый свободный слот, или -1 если места нет
