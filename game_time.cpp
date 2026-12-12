@@ -5,7 +5,7 @@
 
 void printTime(int day, int hour) {
     std::cout << "Текущее время: День " << day << ", "
-        << formatClock(hour) << "\n";
+              << formatClock(hour) << "\n";
 }
 
 void advanceTime(int& day, int& hour, int add) {
@@ -14,4 +14,8 @@ void advanceTime(int& day, int& hour, int add) {
         day += hour / HOURS_IN_DAY;
         hour %= HOURS_IN_DAY;
     }
+}
+
+bool isNightTime(int hour) {
+    return hour >= HOUR_NIGHT_START && hour < REST_START_HOUR;
 }

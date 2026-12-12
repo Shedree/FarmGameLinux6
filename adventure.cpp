@@ -1,9 +1,11 @@
 #include "adventure.h"
 #include "map.h"
 #include "entity.h"
+#include "battle.h"
 #include "console.h"
 #include "constants.h"
 #include "player.h"
+#include "inventory.h"
 #include "game_time.h"
 #include "diary.h"
 #include "items.h"
@@ -16,63 +18,6 @@
 using std::cout;
 using std::string;
 
-// ---- Фразы (дарк-фэнтези, короткие, вариативные) ----
-static const char* monsterEncounterPhrase() {
-    static const char* p[] = {
-        "Из мрака — тварь.",
-        "Тварь преграждает путь.",
-        "Скрежет когтей во тьме.",
-        "Холодный взгляд. Тварь.",
-        "Что-то живое. И голодное."
-    };
-    return p[rand() % 5];
-}
-
-static const char* monsterSlainPhrase() {
-    static const char* p[] = {
-        "Тварь мертва. Тьма отступила.",
-        "Последний вздох. Тварь повержена.",
-        "Тишина. Труп у твоих ног.",
-        "Тьма отпустила."
-    };
-    return p[rand() % 4];
-}
-
-static const char* shieldPhrase() {
-    static const char* p[] = {
-        "Щит пробудился. Удар погашен.",
-        "Невидимый барьер гасит удар.",
-        "Что-то хранит тебя. Удар — в никуда.",
-        "Странная уверенность. Удар погашен."
-    };
-    return p[rand() % 4];
-}
-
-// ---- Утилиты ----
-static bool isNightTime(int hour) {
-    return hour >= HOUR_NIGHT_START && hour < REST_START_HOUR;
-}
-
-static void clearScreen() {
-#ifdef _WIN32
-    system("cls");
-#else
-    system("clear");
-#endif
-}
-
-static int calcDamage(int attack, int defense) {
-    int dmg = attack - defense / 2;
-    return dmg < 1 ? 1 : dmg;
-}
-
-static int emptySlot(const Player* p) {
-    for (int i = 0; i < INVENTORY_SIZE; i++)
-        if (p->inventory[i] == ID_nothing) return i;
-    return -1;
-}
-
-// ---- Ввод ----
 static char readAdventureInput() {
     cout << "Действие (W/A/S/D, Q на D): ";
     std::string line;
@@ -83,7 +28,6 @@ static char readAdventureInput() {
     return '\0';
 }
 
-// ---- Рендер ----
 static void renderFrame(Player* p, Map* m, int floor, int day, int hour,
                         const string& event) {
     clearScreen();
@@ -101,11 +45,13 @@ static void renderFrame(Player* p, Map* m, int floor, int day, int hour,
     cout << "[Время: " << formatClock(hour) << "] ";
 }
 
-// ---- Взаимодействие ----
-static bool interactWithEntity(Player* player, Map* map, Entity* e,
-                               int floor_depth, string& event,
-                               int& resources_gathered, int& monsters_killed) {
-    // общий расход стамины на действие
+// Взаимодействие с ресурсом/аптечкой (монстры — в battle.cpp)
+static void interactResourceOrHeal(Player* player, Map* map, Entity* e,
+                                   string& event, int& resources_gathered) {
+    if (player->stamina < INTERACT_STAMINA_COST) {
+        event = "Слишком устал. Нужен отдых.";
+        return;
+    }
     player->stamina -= INTERACT_STAMINA_COST;
 
     if (e->type == ENT_TREE || e->type == ENT_ROCK) {
@@ -124,9 +70,9 @@ static bool interactWithEntity(Player* player, Map* map, Entity* e,
             }
         } else {
             event = "Удар (" + std::to_string(dmg) + "). Осталось "
-                  + std::to_string(e->hp) + " HP.";
+                  + std::to_string(e->hp) + "/" + std::to_string(e->max_hp) + " HP.";
         }
-        return false;
+        return;
     }
 
     if (e->type == ENT_HEAL) {
@@ -140,7 +86,6 @@ static bool interactWithEntity(Player* player, Map* map, Entity* e,
         player->stamina += healed_st;
 
         e->is_alive = 0;
-        // герой шагает на клетку аптечки
         map->cells[map->heroY][map->heroX] = map->under_hero;
         map->heroX = e->x;
         map->heroY = e->y;
@@ -149,53 +94,15 @@ static bool interactWithEntity(Player* player, Map* map, Entity* e,
 
         event = "Исцеление. +" + std::to_string(healed_hp) + " HP, +"
               + std::to_string(healed_st) + " стамины.";
-        return false;
     }
-
-    if (e->type == ENT_MONSTER) {
-        event = monsterEncounterPhrase();
-        while (e->hp > 0 && player->hp > 0) {
-            // удар героя
-            int dmg = calcDamage(player->attack, e->defense);
-            e->hp -= dmg;
-            if (e->hp <= 0) break;
-
-            // удар монстра
-            int mdmg = calcDamage(e->attack, player->defense);
-            if (player->hp < player->max_hp * SHIELD_HP_THRESHOLD_PERCENT / 100
-                && !player->shield_used_this_floor) {
-                player->shield_used_this_floor = true;
-                mdmg = 0;
-                event += " " + string(shieldPhrase());
-            }
-            player->hp -= mdmg;
-            if (player->hp <= 0) {
-                event += " Тьма поглощает тебя.";
-                return true;   // faint
-            }
-        }
-        if (e->hp <= 0) {
-            e->is_alive = 0;
-            map->cells[e->y][e->x] = TILE_FLOOR;
-            int gold = MONSTER_GOLD_BASE * floor_depth;
-            player->gold += gold;
-            monsters_killed++;
-            event = monsterSlainPhrase();
-            event += " +" + std::to_string(gold) + " золота.";
-        }
-        return false;
-    }
-
-    return false;
 }
 
 // ---- Переход этажа ----
 static void parkHero(Map* m) {
     if (!m || !m->cells) return;
     if (isInside(*m, m->heroX, m->heroY) &&
-        m->cells[m->heroY][m->heroX] == TILE_HERO) {
+        m->cells[m->heroY][m->heroX] == TILE_HERO)
         m->cells[m->heroY][m->heroX] = m->under_hero;
-    }
 }
 
 static bool findTile(const Map& m, char tile, int& outX, int& outY) {
@@ -245,12 +152,12 @@ static bool handleFloorTransition(Player* player, Map** floors,
                                   int& currentFloor, int& day, int& hour,
                                   bool going_up) {
     int newFloor = going_up ? currentFloor + 1 : currentFloor - 1;
-    bool isNewFloor = (floors[newFloor - 1] == nullptr);
+    bool isNew = (floors[newFloor - 1] == nullptr);
 
     player->stamina -= floorCost(player);
     advanceTime(day, hour, 1);
 
-    if (going_up && isNewFloor) {
+    if (going_up && isNew) {
         int g = floorGold(player, newFloor);
         player->gold += g;
         cout << "\n>>> ПОДЪЁМ НА ЭТАЖ " << newFloor << "/" << MAX_TOWER_FLOORS << " <<<\n";
@@ -266,7 +173,7 @@ static bool handleFloorTransition(Player* player, Map** floors,
 
     parkHero(floors[currentFloor - 1]);
 
-    if (isNewFloor) {
+    if (isNew) {
         floors[newFloor - 1] = createMap(newFloor);
         if (!floors[newFloor - 1]) { cout << "Ошибка генерации.\n"; return true; }
     }
@@ -285,20 +192,17 @@ static bool handleFloorTransition(Player* player, Map** floors,
     currentFloor = newFloor;
     player->x = nxt->heroX;
     player->y = nxt->heroY;
-    player->shield_used_this_floor = false;   // сброс щита на новом этаже
-
-    if (going_up && isNewFloor) offerRelic(player);
+    player->shield_used_this_floor = false;
+    if (going_up && isNew) offerRelic(player);
     return false;
 }
 
-// ---- Главный цикл ----
 void runAdventure(Player* player, int& day, int& hour) {
     if (!player) { cout << "Сначала создайте персонажа.\n"; return; }
     if (player->stamina <= 0) { cout << "Стамина на нуле. Отдохните.\n"; return; }
     if (isNightTime(hour))    { cout << "Ночью не ходят. Ложитесь спать.\n"; return; }
 
     std::srand((unsigned)std::time(nullptr));
-
     Map* floors[MAX_TOWER_FLOORS] = {};
     int currentFloor = 1;
     floors[0] = createMap(1);
@@ -310,8 +214,8 @@ void runAdventure(Player* player, int& day, int& hour) {
     player->shield_used_this_floor = false;
 
     string last_event = "Вы вошли в башню.";
-    int resources_gathered = 0;
-    int monsters_killed = 0;
+    int resources_gathered = 0, monsters_killed = 0;
+    bool faint = false, gameEnded = false;
 
     cout << "\n=== ПРИКЛЮЧЕНИЕ НАЧАЛОСЬ ===\n";
     cout << "W/A/S/D — шаг или взаимодействие (2 стамины).\n";
@@ -319,18 +223,13 @@ void runAdventure(Player* player, int& day, int& hour) {
     cout << "Нажмите Enter...";
     std::string dummy; std::getline(std::cin, dummy);
 
-    bool faint = false;
-    bool gameEnded = false;
-
     while (!faint && !gameEnded) {
         Map* cur = floors[currentFloor - 1];
         renderFrame(player, cur, currentFloor, day, hour, last_event);
 
-        // ---- INPUT ----
         char cmd = readAdventureInput();
         if (cmd == '\0') continue;
 
-        // ---- UPDATE ----
         if (cmd == 'Q') {
             if (cur->under_hero == TILE_STAIRS_DOWN) {
                 if (currentFloor == 1) {
@@ -359,10 +258,19 @@ void runAdventure(Player* player, int& day, int& hour) {
 
         Entity* e = findEntityAt(cur->entities, cur->entity_count, nx, ny);
         if (e && e->is_alive) {
-            bool faint_now = interactWithEntity(player, cur, e, currentFloor,
-                                                last_event,
-                                                resources_gathered, monsters_killed);
-            if (faint_now) { faint = true; break; }
+            if (e->type == ENT_MONSTER) {
+                if (player->stamina < INTERACT_STAMINA_COST) {
+                    last_event = "Слишком устал. Нужен отдых.";
+                    continue;
+                }
+                if (battleLoop(player, cur, e, currentFloor,
+                               monsters_killed, last_event)) {
+                    faint = true;
+                    break;
+                }
+            } else {
+                interactResourceOrHeal(player, cur, e, last_event, resources_gathered);
+            }
             if (player->stamina <= 0) {
                 last_event = "Стамина на нуле.";
                 faint = true;
@@ -371,9 +279,7 @@ void runAdventure(Player* player, int& day, int& hour) {
             continue;
         }
 
-        // шаг
-        bool stepped = moveHero(*cur, dx, dy);
-        if (stepped) {
+        if (moveHero(*cur, dx, dy)) {
             int cost = STEP_STAMINA_COST;
             if (player->has_relic && player->active_relic.effect == RELIC_GREED_RING)
                 cost *= 2;
@@ -391,12 +297,11 @@ void runAdventure(Player* player, int& day, int& hour) {
                 break;
             }
             if (cur->under_hero == TILE_STAIRS_UP) {
-                if (currentFloor >= MAX_TOWER_FLOORS) {
+                if (currentFloor >= MAX_TOWER_FLOORS)
                     last_event = "Максимальная высота башни.";
-                } else {
+                else
                     faint = handleFloorTransition(player, floors, currentFloor,
                                                   day, hour, true);
-                }
             }
         }
     }
@@ -410,9 +315,7 @@ void runAdventure(Player* player, int& day, int& hour) {
         cout << "\nВы вернулись домой. Золото при вас.\n";
     }
 
-    // отчёт в дневник
-    appendAdventureReport(day, hour, currentFloor,
-                          resources_gathered, monsters_killed);
+    appendAdventureReport(day, hour, currentFloor, resources_gathered, monsters_killed);
 
     for (int i = 0; i < MAX_TOWER_FLOORS; i++)
         if (floors[i]) destroyMap(floors[i]);

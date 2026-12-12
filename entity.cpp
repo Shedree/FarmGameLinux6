@@ -1,6 +1,21 @@
 #include "entity.h"
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
+
+static const char* randomMonsterName() {
+    static const char* names[] = {
+        "Тень бездны",
+        "Пожиратель душ",
+        "Шепчущий ужас",
+        "Кровавый клык",
+        "Ползучий мрак",
+        "Древний ужас",
+        "Слепой охотник",
+        "Ненасытный"
+    };
+    return names[rand() % 8];
+}
 
 static int monsterHp(int depth)     { return MONSTER_BASE_HP + (depth - 1) * MONSTER_SCALING_HP; }
 static int monsterAttack(int depth) { return MONSTER_BASE_ATTACK + (depth - 1) * MONSTER_SCALING_ATTACK; }
@@ -28,6 +43,7 @@ Entity* generateEntities(char** cells, int width, int height,
             e.attack = 0;
             e.defense = 0;
             e.drop_item_id = -1;
+            e.name[0] = '\0';
 
             const int roll = rand() % 100;
             if (roll < MONSTER_CHANCE_PERCENT) {
@@ -37,6 +53,8 @@ Entity* generateEntities(char** cells, int width, int height,
                 e.hp      = e.max_hp;
                 e.attack  = monsterAttack(floor_depth);
                 e.defense = monsterDefense(floor_depth);
+                std::strncpy(e.name, randomMonsterName(), 63);
+                e.name[63] = '\0';
             } else if (roll < MONSTER_CHANCE_PERCENT + HEAL_CHANCE_PERCENT) {
                 e.type   = ENT_HEAL;
                 e.symbol = TILE_HEAL;
@@ -56,7 +74,7 @@ Entity* generateEntities(char** cells, int width, int height,
             }
 
             arr[count++] = e;
-            cells[y][x] = e.symbol;   // ← символ на карте для отрисовки
+            cells[y][x] = e.symbol;
         }
     }
 

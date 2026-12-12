@@ -18,6 +18,7 @@ struct Entity {
     int  defense;
     int  drop_item_id;
     int  is_alive;
+    char name[64];
 };
 
 Entity* generateEntities(char** cells, int width, int height,

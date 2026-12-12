@@ -36,7 +36,7 @@ void dropItem(Player* p) {
 }
 
 void auditResources(const Player* p) {
-    const int target = readInt(0, MAX_ITEMS - 1, "Введите ID предмета для поиска: ");
+    const int target = readInt(0, MAX_ITEMS - 1, "Введите ID предмета: ");
     int total = 0;
     std::cout << getItemName(target) << " (ID " << target << ") в слотах: ";
     for (int i = 0; i < INVENTORY_SIZE; i++)
@@ -47,16 +47,19 @@ void auditResources(const Player* p) {
 
 void searchItemByName(const Player* p) {
     char query[MAX_NAME_LEN];
-    readLine(query, MAX_NAME_LEN, "Введите название предмета для поиска: ");
+    readLine(query, MAX_NAME_LEN, "Введите название предмета: ");
     const int id = findItemIdByName(query);
-    if (id < 0) {
-        std::cout << "Предмет \"" << query << "\" не найден в каталоге.\n";
-        return;
-    }
+    if (id < 0) { std::cout << "Не найден.\n"; return; }
     bool any = false;
     std::cout << "\"" << query << "\" (ID " << id << ") в слотах: ";
     for (int i = 0; i < INVENTORY_SIZE; i++)
         if (p->inventory[i] == id) { std::cout << i << " "; any = true; }
     if (!any) std::cout << "отсутствует";
     std::cout << "\n";
+}
+
+int emptySlot(const Player* p) {
+    for (int i = 0; i < INVENTORY_SIZE; i++)
+        if (p->inventory[i] == ID_nothing) return i;
+    return -1;
 }
